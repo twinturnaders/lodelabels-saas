@@ -1,8 +1,11 @@
+import uuid
+
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.models.order import Order, Sale_Label, ShowCounter, BuyerNumber
 from app.models.webhook_event import WebhookEvent
 from app.services.label_service import create_text_label, LABELS_DIR
+
 
 def process_order_created(event_id: str, db: Session):
     # 1. Fetch the event
@@ -95,7 +98,9 @@ def process_order_created(event_id: str, db: Session):
     )
     db.add(sale_label)
     db.flush() # Get the sale_label.id
-
+    label_id = f"lbl_{uuid.uuid4().hex[:16]}"
+    file_name = f"{seller_id}_{label_id}.png"   # seller-scoped, collision-proof
+    output_path = LABELS_DIR / file_name
     # 8. Create the Print Job
     from app.models.print_job import PrintJob
     print_job = PrintJob(

@@ -2,6 +2,7 @@ from sqlalchemy import Column, String, Integer, DateTime, JSON, ForeignKey
 from sqlalchemy.sql import func
 from app.db import Base
 
+
 class Order(Base):
     __tablename__ = "orders"
     id = Column(String, primary_key=True, index=True)
