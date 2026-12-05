@@ -19,9 +19,21 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(title="LodeLabels API")
 
 # Strip the 'wn_wh_' prefix because standardwebhooks expects the raw base64 key
-raw_secret = settings.whatnot_webhook_secret
-webhook_secret = raw_secret.replace("wn_wh_", "") if raw_secret.startswith("wn_wh_") else raw_secret
-wh = Webhook(webhook_secret)
+import base64
+
+raw = settings.whatnot_webhook_secret.strip().strip('"\'')
+if raw.startswith("wn_wh_"):
+    raw = raw[6:]
+
+try:
+    key_bytes = bytes.fromhex(raw)   # hex -> 32 raw bytes
+except ValueError:
+    raise RuntimeError(
+        f"WHATNOT_WEBHOOK_SECRET is not clean hex (length={len(raw)}). "
+        "Check .env for truncation, quotes, or an inline comment."
+    )
+
+wh = Webhook(base64.b64encode(key_bytes).decode())  # base64 of raw bytes
 
 # WebSocket Connection Manager
 class ConnectionManager:
