@@ -1,0 +1,5 @@
+{% for row in rows %}
+  {% include "_job_row.html" %}
+{% else %}
+<tr><td colspan="6" class="muted">No print jobs yet — fire a test webhook.</td></tr>
+{% endfor %}

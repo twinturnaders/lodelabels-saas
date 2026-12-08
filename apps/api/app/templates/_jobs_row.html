@@ -1,0 +1,11 @@
+<tr id="job-{{ row.id }}">
+  <td class="mono">#{{ '%03d' % row.item }}</td>
+  <td>@{{ row.buyer }} <span class="muted mono">b{{ '%02d' % row.buyer_no }}</span></td>
+  <td><span class="badge {{ row.status }}">{{ row.status }}</span></td>
+  <td class="mono">{{ row.created.strftime('%b %d %H:%M') if row.created else '—' }}</td>
+  <td><a href="/labels/{{ row.label_id }}/file" target="_blank">view</a></td>
+  <td><button class="btn small"
+        hx-post="/jobs/{{ row.id }}/reprint"
+        hx-target="closest tr"
+        hx-swap="outerHTML">Reprint</button></td>
+</tr>

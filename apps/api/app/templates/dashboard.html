@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · LodeLabels{% endblock %}
+{% block content %}
+<h1>Print queue</h1>
+<p class="muted">Live — refreshes every 3 seconds <span class="dot"></span></p>
+<table>
+    <thead><tr><th>Item</th><th>Buyer</th><th>Status</th><th>Created (UTC)</th><th>Label</th><th></th></tr></thead>
+    <tbody hx-get="/dashboard/rows" hx-trigger="every 3s" hx-swap="innerHTML">
+    {% include "_jobs_rows.html" %}
+    </tbody>
+</table>
+{% endblock %}
