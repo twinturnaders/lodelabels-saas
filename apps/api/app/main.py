@@ -1,5 +1,5 @@
 import os
-import base64
+import time
 import secrets
 import asyncio
 import traceback
@@ -12,15 +12,16 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.websockets import WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
-from standardwebhooks import Webhook
 
 from app.db import engine, get_db, Base
 from app.config import settings
+
 
 # Import ALL models BEFORE create_all so every table + FK is registered
 from app.models.order import Order, Sale_Label, ShowCounter, BuyerNumber
 from app.models.webhook_event import WebhookEvent
 from app.models.print_job import PrintJob
+from app.whatnot_verif import candidate_keys, VerificationError, verify
 
 # Create tables on startup (MVP speed — Alembic later)
 Base.metadata.create_all(bind=engine)
@@ -31,18 +32,8 @@ BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
-# --- Webhook secret: Whatnot gives hex; standardwebhooks wants base64 of raw bytes ---
-secret_hex = settings.whatnot_webhook_secret.strip().strip('"\'')
-if secret_hex.startswith("wn_wh_"):
-    secret_hex = secret_hex[6:]
-try:
-    key_bytes = bytes.fromhex(secret_hex)
-except ValueError:
-    raise RuntimeError(
-        f"WHATNOT_WEBHOOK_SECRET is not clean hex (length={len(secret_hex)}). "
-        "Check .env for truncation, quotes, or an inline comment."
-    )
-wh = Webhook(base64.b64encode(key_bytes).decode())
+# --- Webhook signing keys (accepts both hex and base64 secret formats) ---
+WEBHOOK_KEYS = candidate_keys(settings.whatnot_webhook_secret)
 
 # --- Dashboard auth (HTTP Basic; set DASHBOARD_PASSWORD in .env) ---
 basic_auth = HTTPBasic(auto_error=False)
@@ -113,10 +104,9 @@ async def receive_whatnot_webhook(request: Request, db: Session = Depends(get_db
         "webhook-signature": request.headers.get("webhook-signature"),
     }
 
-    # ✅ Verification RE-ENABLED — verify() also returns the parsed payload
     try:
-        payload = wh.verify(raw_body, headers)
-    except Exception as e:
+        payload = verify(raw_body, headers, WEBHOOK_KEYS, now=time.time())
+    except VerificationError as e:
         print(f"❌ Webhook verification failed: {e}")
         raise HTTPException(status_code=400, detail="Invalid signature")
 
