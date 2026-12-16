@@ -4,6 +4,13 @@ import secrets
 import asyncio
 import traceback
 from pathlib import Path
+import uuid
+from fastapi.responses import RedirectResponse
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.models.auth import verify_password, get_current_user
+from app.models.user import User
+
 
 from fastapi import FastAPI, Request, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -27,6 +34,7 @@ from app.whatnot_verif import candidate_keys, VerificationError, verify
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="LodeLabels API")
+app.add_middleware(SessionMiddleware, secret_key=settings.secret_key)
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -36,15 +44,9 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 WEBHOOK_KEYS = candidate_keys(settings.whatnot_webhook_secret)
 
 # --- Dashboard auth (HTTP Basic; set DASHBOARD_PASSWORD in .env) ---
-basic_auth = HTTPBasic(auto_error=False)
 
-def require_dashboard_auth(credentials: HTTPBasicCredentials | None = Depends(basic_auth)):
-    if not settings.dashboard_password:
-        return "dev"  # no password set = open; set DASHBOARD_PASSWORD in .env!
-    if credentials and secrets.compare_digest(credentials.password, settings.dashboard_password):
-        return credentials.username
-    raise HTTPException(status_code=401, detail="Unauthorized",
-                        headers={"WWW-Authenticate": "Basic"})
+
+
 
 # --- WebSocket connection manager ---
 class ConnectionManager:
@@ -146,7 +148,27 @@ def job_rows(db: Session, limit: int = 50):
         "item": sl.item_number, "buyer": sl.buyer_username,
         "buyer_no": sl.buyer_number, "created": pj.created_at,
     } for pj, sl in q]
+@app.get("/login")
+def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html", {"error": None})
 
+@app.post("/login")
+async def login_submit(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    email = form.get("email")
+    password = form.get("password")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(user.password_hash, password):
+        return templates.TemplateResponse(request, "login.html", {"error": "Invalid email or password"}, status_code=401)
+
+    request.session["user_id"] = user.id
+    return RedirectResponse(url="/dashboard", status_code=303)
+
+@app.get("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse(url="/login", status_code=303)
 # --- Pages ---
 @app.get("/")
 def landing(request: Request):
@@ -157,18 +179,16 @@ def health_check():
     return {"status": "LodeLabels API is alive"}
 
 @app.get("/dashboard")
-def dashboard(request: Request, db: Session = Depends(get_db),
-              user: str = Depends(require_dashboard_auth)):
-    return templates.TemplateResponse(request, "dashboard.html", {"rows": job_rows(db)})
+def dashboard(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return templates.TemplateResponse(request, "dashboard.html", {"rows": job_rows(db), "user": user})
 
 @app.get("/dashboard/rows")
-def dashboard_rows(request: Request, db: Session = Depends(get_db),
-                   user: str = Depends(require_dashboard_auth)):
-    return templates.TemplateResponse(request, "_jobs_rows.html", {"rows": job_rows(db)})
+def dashboard_rows(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return templates.TemplateResponse(request, "_jobs_rows.html", {"rows": job_rows(db), "user": user})
 
 @app.post("/jobs/{job_id}/reprint")
 async def reprint_job(job_id: str, request: Request, db: Session = Depends(get_db),
-                      user: str = Depends(require_dashboard_auth)):
+                      user: User = Depends(get_current_user)):
     pj = db.get(PrintJob, job_id)
     if not pj:
         raise HTTPException(status_code=404, detail="Job not found")

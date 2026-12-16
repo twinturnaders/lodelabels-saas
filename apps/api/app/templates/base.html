@@ -11,8 +11,13 @@
 <nav>
     <a class="brand" href="/">LODE<span>LABELS</span></a>
     <div class="navlinks">
+        {% if user %}
         <a href="/dashboard">Dashboard</a>
-        <a class="btn" href="/static/downloads/LodeLabels-Agent-Setup.exe" download>Download Agent</a>
+        <a class="btn small" href="/static/downloads/LodeLabels-Agent-Setup.exe" download>Agent</a>
+        <a class="btn ghost small" href="/logout">Logout ({{ user.email }})</a>
+        {% else %}
+        <a class="btn small" href="/login">Sign In</a>
+        {% endif %}
     </div>
 </nav>
 <main>{% block content %}{% endblock %}</main>

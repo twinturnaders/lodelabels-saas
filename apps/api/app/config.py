@@ -17,6 +17,7 @@ load_dotenv(dotenv_path=ENV_FILE)
 class Settings(BaseSettings):
     database_url: str
     whatnot_webhook_secret: str
-    dashboard_password: str = ""
+
+    secret_key: str
 
 settings = Settings()
