@@ -1,0 +1,53 @@
+name: Deploy to production
+
+on:
+  push:
+    branches: [main]         
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: .env
+    timeout-minutes: 20
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WHATNOT_WEBHOOK_SECRET: ${{ secrets.WHATNOT_WEBHOOK_SECRET }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: DATABASE_URL,WHATNOT_WEBHOOK_SECRET,DASHBOARD_PASSWORD
+          command_timeout: 15m
+          script: |
+            set -e
+            # Fail loudly if any secret is missing, BEFORE writing anything
+            : "${DATABASE_URL:?DATABASE_URL secret is not set}"
+            : "${WHATNOT_WEBHOOK_SECRET:?WHATNOT_WEBHOOK_SECRET secret is not set}"
+            : "${DASHBOARD_PASSWORD:?DASHBOARD_PASSWORD secret is not set}"
+
+            # Write the one canonical env file (atomic, owner-only)
+            mkdir -p ~/secrets
+            umask 077
+            printf 'DATABASE_URL=%s\nWHATNOT_WEBHOOK_SECRET=%s\nDASHBOARD_PASSWORD=%s\n' \
+              "$DATABASE_URL" "$WHATNOT_WEBHOOK_SECRET" "$DASHBOARD_PASSWORD" \
+              > ~/secrets/lodelabels.env.tmp
+            mv ~/secrets/lodelabels.env.tmp ~/secrets/lodelabels.env
+            chmod 600 ~/secrets/lodelabels.env
+
+            cd ~/ll/lodelabels-saas
+            git pull --ff-only origin main
+            bash deploy.sh
+
+            curl -fsS https://lodelabels.org/health
