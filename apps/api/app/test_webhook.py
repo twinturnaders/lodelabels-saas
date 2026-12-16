@@ -1,53 +1,36 @@
-import hmac
-import base64
-import time
-import uuid
-import json
-import urllib.request
+import hmac, base64, time, uuid, json, os, urllib.request
 
-# The official test secret from Whatnot docs (raw base64, no 'wn_wh_' prefix)
-SECRET_B64 = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
-SECRET_BYTES = base64.b64decode(SECRET_B64)
+# Load YOUR real secret (env var, else .env) — not the docs example
+raw = os.environ.get("WHATNOT_WEBHOOK_SECRET", "")
+if not raw:
+    for line in open(".env"):
+        if line.startswith("WHATNOT_WEBHOOK_SECRET="):
+            raw = line.split("=", 1)[1].strip().strip('"\'')
+raw = raw.removeprefix("wn_wh_")
+try:
+    key = bytes.fromhex(raw)
+except ValueError:
+    key = base64.b64decode(raw + "=" * (-len(raw) % 4))
 
-# 1. Create a fake Whatnot payload
 payload = {
     "type": "orders.created",
     "timestamp": "2026-11-11T12:00:00.000Z",
-    "data": {
-        "order_id": f"ord_test_{uuid.uuid4().hex[:8]}", # ✅ NOW UNIQUE EVERY TIME!
-        "buyer": {"username": "twinturnaders"}
-    },
+    "data": {"id": f"ord_test_{uuid.uuid4().hex[:8]}",
+             "buyer": {"username": "twinturnaders"}},
     "version": "v2",
-    "seller_id": "seller_123"
+    "seller_id": "seller_123",
 }
-# Must be compact JSON (no spaces) for signature to match
-payload_json = json.dumps(payload, separators=(',', ':'))
+body = json.dumps(payload, separators=(",", ":")).encode()
+wid, ts = str(uuid.uuid4()), str(int(time.time()))
+sig = base64.b64encode(hmac.new(key, f"{wid}.{ts}.".encode() + body, "sha256").digest()).decode()
 
-# 2. Generate required headers
-webhook_id = str(uuid.uuid4())
-webhook_timestamp = str(int(time.time()))
-
-# 3. Sign the payload: HMAC-SHA256 of "{id}.{timestamp}.{body}"
-msg = f"{webhook_id}.{webhook_timestamp}.{payload_json}".encode('utf-8')
-signature = base64.b64encode(hmac.new(SECRET_BYTES, msg, 'sha256').digest()).decode('utf-8')
-
-# 4. Send the POST request to your running server
 req = urllib.request.Request(
-    "https://lodelabels.org/webhooks/whatnot",
-    data=payload_json.encode('utf-8'),
-    headers={
-        "Content-Type": "application/json",
-        "webhook-id": webhook_id,
-        "webhook-timestamp": webhook_timestamp,
-        "webhook-signature": f"v1,{signature}"
-    },
-    method="POST"
-)
-
+    "https://lodelabels.org/webhooks/whatnot", data=body, method="POST",
+    headers={"Content-Type": "application/json", "webhook-id": wid,
+             "webhook-timestamp": ts, "webhook-signature": f"v1,{sig}"})
 try:
-    with urllib.request.urlopen(req) as response:
-        print(f"✅ SUCCESS! Status: {response.status}")
-        print(f"Response: {response.read().decode('utf-8')}")
+    with urllib.request.urlopen(req) as r:
+        print("STATUS:", r.status, "| FINAL URL:", r.geturl())
+        print("BODY:", r.read().decode()[:300])
 except urllib.error.HTTPError as e:
-    print(f"❌ FAILED! Status: {e.code}")
-    print(f"Response: {e.read().decode('utf-8')}")
+    print("FAILED:", e.code, e.read().decode()[:300])
