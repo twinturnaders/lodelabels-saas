@@ -48,6 +48,6 @@ jobs:
 
             cd ~/ll/lodelabels-saas
             git pull --ff-only origin main
-            ./deploy.sh
+            bash deploy.sh
 
             curl -fsS https://lodelabels.org/health
