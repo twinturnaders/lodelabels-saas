@@ -15,6 +15,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: .env
     timeout-minutes: 20
     steps:
       - name: Deploy over SSH
