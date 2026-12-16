@@ -3,14 +3,14 @@ name: Deploy to production
 on:
   push:
     branches: [main]         
-  workflow_dispatch:          
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: deploy-production
-  cancel-in-progress: false  
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -29,7 +29,6 @@ jobs:
           key: ${{ secrets.DROPLET_SSH_KEY }}
           envs: DATABASE_URL,WHATNOT_WEBHOOK_SECRET,DASHBOARD_PASSWORD
           command_timeout: 15m
-          script_stop: true
           script: |
             set -e
             # Fail loudly if any secret is missing, BEFORE writing anything
