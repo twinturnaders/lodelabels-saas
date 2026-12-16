@@ -18,5 +18,5 @@ RUN pip install --no-cache-dir --default-timeout=100 -r requirements-server.txt
 COPY . .
 
 EXPOSE 8000
-
+ENV PYTHONUNBUFFERED=1
 CMD ["gunicorn", "app.main:app", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1"]
