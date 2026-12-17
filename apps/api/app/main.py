@@ -1,20 +1,18 @@
 import os
+import uuid
+
 import time
-import secrets
 import asyncio
 import traceback
 from pathlib import Path
-import uuid
 from fastapi.responses import RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.models.auth import verify_password, get_current_user
 from app.models.user import User
 
 
 from fastapi import FastAPI, Request, Depends, HTTPException
 from fastapi.responses import FileResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.websockets import WebSocket, WebSocketDisconnect
@@ -22,10 +20,10 @@ from sqlalchemy.orm import Session
 
 from app.db import engine, get_db, Base
 from app.config import settings
-
+from app.auth import verify_password, get_current_user, hash_password
 
 # Import ALL models BEFORE create_all so every table + FK is registered
-from app.models.order import Order, Sale_Label, ShowCounter, BuyerNumber
+from app.models.order import Sale_Label
 from app.models.webhook_event import WebhookEvent
 from app.models.print_job import PrintJob
 from app.whatnot_verif import candidate_keys, VerificationError, verify
@@ -169,6 +167,45 @@ async def login_submit(request: Request, db: Session = Depends(get_db)):
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse(url="/login", status_code=303)
+
+@app.get("/register")
+def register_page(request: Request):
+    return templates.TemplateResponse(request, "register.html", {"error": None})
+
+@app.post("/register")
+async def register_submit(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    email = form.get("email", "").strip().lower()
+    password = form.get("password", "")
+    confirm_password = form.get("confirm_password", "")
+
+    # 1. Validation
+    if not email or not password:
+        return templates.TemplateResponse(request, "register.html", {"error": "Email and password are required."}, status_code=400)
+
+    if password != confirm_password:
+        return templates.TemplateResponse(request, "register.html", {"error": "Passwords do not match."}, status_code=400)
+
+    if len(password) < 8:
+        return templates.TemplateResponse(request, "register.html", {"error": "Password must be at least 8 characters."}, status_code=400)
+
+    # 2. Check if user already exists
+    existing_user = db.query(User).filter(User.email == email).first()
+    if existing_user:
+        return templates.TemplateResponse(request, "register.html", {"error": "An account with this email already exists."}, status_code=400)
+
+    # 3. Create the new user
+    new_user = User(
+        id=str(uuid.uuid4()),
+        email=email,
+        password_hash=hash_password(password)
+    )
+    db.add(new_user)
+    db.commit()
+
+    # 4. Auto-login the new user
+    request.session["user_id"] = new_user.id
+    return RedirectResponse(url="/dashboard", status_code=303)
 # --- Pages ---
 @app.get("/")
 def landing(request: Request):

@@ -1,6 +1,6 @@
 import sys, os, uuid
 
-from app.models.auth import hash_password
+from app.auth import hash_password
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
